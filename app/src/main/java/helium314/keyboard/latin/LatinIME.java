@@ -50,6 +50,7 @@ import helium314.keyboard.latin.common.ColorType;
 import helium314.keyboard.latin.common.Constants;
 import helium314.keyboard.latin.common.InputPointers;
 import helium314.keyboard.latin.define.DebugFlags;
+import helium314.keyboard.latin.dictionary.Dictionary;
 import helium314.keyboard.latin.dictionary.history.UserHistoryDictUtils;
 import helium314.keyboard.latin.inputlogic.InputLogic;
 import helium314.keyboard.latin.settings.Settings;
@@ -1288,15 +1289,26 @@ public class LatinIME extends InputMethodService implements
                     "",
                     SuggestedWordInfo.MAX_SCORE - i,
                     SuggestedWordInfo.KIND_PREDICTION,
-                    null,
+                    Dictionary.DICTIONARY_RESUMED,
                     SuggestedWordInfo.NOT_AN_INDEX,
-                    SuggestedWordInfo.NOT_A_CONFIDENCE
+                    SuggestedWordInfo.NOT_A_CONFIDENCE,
+                    null
             ));
         }
+        SuggestedWordInfo typedWordInfo = new SuggestedWordInfo(
+                "",
+                "",
+                SuggestedWordInfo.MAX_SCORE,
+                SuggestedWordInfo.KIND_TYPED,
+                Dictionary.DICTIONARY_USER_TYPED,
+                SuggestedWordInfo.NOT_AN_INDEX,
+                SuggestedWordInfo.NOT_A_CONFIDENCE,
+                null
+        );
         SuggestedWords suggestedWords = new SuggestedWords(
                 list,
                 null,
-                null,
+                typedWordInfo,
                 false,
                 false,
                 false,
