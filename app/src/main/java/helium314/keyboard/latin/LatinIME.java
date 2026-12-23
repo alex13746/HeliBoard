@@ -1290,7 +1290,8 @@ public class LatinIME extends InputMethodService implements
                     SuggestedWordInfo.KIND_PREDICTION,
                     null,
                     SuggestedWordInfo.NOT_AN_INDEX,
-                    SuggestedWordInfo.NOT_A_CONFIDENCE
+                    SuggestedWordInfo.NOT_A_CONFIDENCE,
+                    null
             ));
         }
         SuggestedWords suggestedWords = new SuggestedWords(
