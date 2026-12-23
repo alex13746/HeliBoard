@@ -141,7 +141,7 @@ OK|слово1,слово2,слово3
         return@withContext try {
             val raw = executeRawRequest(apiKey.trim(), model.trim(), testPhrase)
             val elapsed = System.currentTimeMillis() - start
-            "Успех (${elapsed} мс)\nТест: "$testPhrase"\nОтвет: $raw"
+            "Успех (${elapsed} мс)\nТест: \"$testPhrase\"\nОтвет: $raw"
         } catch (e: Exception) {
             "Ошибка соединения: ${e.message ?: e.javaClass.simpleName}"
         }
@@ -179,7 +179,7 @@ OK|слово1,слово2,слово3
         return try {
             val content = executeRawRequest(apiKey, model, text)
             parseResponse(content)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
             null
         }
     }
