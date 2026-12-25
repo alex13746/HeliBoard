@@ -23,7 +23,8 @@ import kotlin.math.min
 
 data class AiResult(
     val correctedText: String?, // null, если ошибок нет ("OK")
-    val suggestions: List<String>
+    val suggestions: List<String>,
+    val formatWarning: String? = null
 )
 
 private data class ExcerptParts(
@@ -85,6 +86,8 @@ class AiTunnelEngine(private val context: Context) {
             "вариант3",
             "текущая фраза",
             "контекст (",
+            "выход:",
+            "вход:",
             "<context",
             "</context",
             "<current",
@@ -95,16 +98,27 @@ class AiTunnelEngine(private val context: Context) {
 
 На вход поступают XML-блоки:
 - <context> — предшествующий текст (только для понимания смысла; его НЕ нужно исправлять и НЕ нужно возвращать). Блок может отсутствовать.
-- <current> — активная фраза, которую пользователь набирает прямо сейчас (если она не пустая, в конце стоит курсор для следующего слова; завершающую точку не добавляй).
+- <current> — активная фраза, которую пользователь набирает прямо сейчас (курсор стоит в конце; завершающую точку не добавляй).
 
 Мысленно выполни 3 шага (сам ход анализа в ответ НЕ выводи):
 1. Контекст и стиль: определи тему, регистр речи (деловой, нейтральный, дружеский, художественный, технический), обращение («вы»/«Вы» или «ты»), ключевые объекты, действующих лиц, их род и число, время и вид глаголов по всему отрывку. Учитывай ранее исправленные слова и не противоречь им.
-2. Проверка только <current>: проверь орфографию и опечатки, раздельное/слитное написание (не/ни, чтобы/что бы, тоже/то же, также/так же, предлоги), падежи, род, число, глагольное и предложное управление (в том числе по смыслу из <context>), -тся/-ться, запятые и пунктуацию (причастные/деепричастные обороты, союзы, вводные слова, обращения, тире, границу предложений внутри <current>). Не перефразируй, не меняй стиль, авторский сленг, имена, термины, числа и порядок слов. Если в <current> нет явных ошибок — первая часть ответа должна быть строго OK.
-3. Предиктивный ввод (ровно 3 следующих слова): мысленно подставь каждое слово сразу после <current> (с учетом сделанной правки). Каждое слово должно давать грамматически точную, естественную и смысловую связку со ВСЕМ отрывком (род, число, падеж, время, вид, управление, логика мысли). Избегай пустых слов-заглушек вроде «был», «будет», «это», если они не диктуются точным смыслом и грамматикой. Не дублируй без нужды соседние слова из <current> и последнее введённое слово. Каждое предложение — ровно одно слово без пробелов и знаков препинания. Регистр строчный (заглавная буква — только для имён собственных или если <current> пустой / завершён точкой, «?» или «!»).
+2. Проверка только <current>: проверь орфографию и опечатки, раздельное/слитное написание (не/ни, чтобы/что бы, тоже/то же, также/так же, предлоги), падежи, род, число, глагольное и предложное управление (в том числе по смыслу из <context>), -тся/-ться, запятые и пунктуацию (причастные/деепричастные обороты, союзы, вводные слова, обращения, тире, границу предложений внутри <current>). Не перефразируй, не меняй стиль, авторский сленг, имена, термины, числа и порядок слов. Если в <current> нет явных ошибок — левая часть ответа строго OK.
+3. Предиктивный ввод (3 взаимозаменяемых варианта ОДНОГО следующего слова): НЕ пиши продолжение фразы или словосочетание из трёх слов! Подбери ровно 3 ОТДЕЛЬНЫХ альтернативных слова, каждое из которых можно подставить первым словом сразу после <current> (с учётом правки). Каждое из 3 слов должно грамматически и по смыслу связываться со ВСЕМ отрывком (род, число, падеж, время, вид, управление). Избегай пустых слов-заглушек вроде «был», «будет», «это», если они не диктуются точным смыслом. Не повторяй последнее введённое слово. Без пробелов внутри каждого варианта, строчный регистр (заглавная — только для имён собственных или после точки, «?» и «!»).
 
-Формат вывода — СТРОГО одна строка без пояснений, рассуждений, XML-тегов, кавычек и markdown:
-- без ошибок: OK|вариант1,вариант2,вариант3
-- с ошибками: вместо OK напиши только отредактированный текст из <current>, затем | и три следующих слова через запятую."""
+Формат вывода — СТРОГО одна строка, без пробелов вокруг |, без пояснений, рассуждений, XML-тегов, кавычек и markdown:
+OK|вариант1,вариант2,вариант3
+или
+отредактированный_текст_current|вариант1,вариант2,вариант3
+
+Примеры формата:
+Вход: <context>
+Вчера мы обсуждали новый проект.
+</context>
+<current>Сегодня нужно его </current>
+Выход: OK|проверить,доделать,запустить
+
+Вход: <current>Мы завтра пойдем в магазн </current>
+Выход: Мы завтра пойдём в магазин|за,после,и"""
     }
 
     fun shouldSuppressLocalSuggestions(): Boolean =
@@ -298,7 +312,8 @@ class AiTunnelEngine(private val context: Context) {
 
                 val ctxInfo = "контекст: $totalWords сл. / ${normalized.length} симв."
                 val tailNote = if (tailBeforeFix.isNotBlank()) " | хвост: «$tailBeforeFix»" else ""
-                log("OK ($model, ${elapsed} мс) | $ctxInfo | правка: $fixInfo | слова: ${suggestionsToShow.joinToString(", ")}$tailNote")
+                val warnNote = if (result.formatWarning != null) " | формат: ${result.formatWarning}" else ""
+                log("OK ($model, ${elapsed} мс) | $ctxInfo | правка: $fixInfo | слова: ${suggestionsToShow.joinToString(", ")}$tailNote$warnNote")
             }
         }
     }
@@ -350,10 +365,13 @@ class AiTunnelEngine(private val context: Context) {
             )
             val elapsed = System.currentTimeMillis() - start
             val parsed = parseResponse(raw, testPhrase, "")
-            val parseNote = if (parsed != null) {
-                "Разбор успешен: правка = ${parsed.correctedText ?: "OK"}, слова = ${parsed.suggestions.joinToString(", ")}"
-            } else {
-                "Внимание: формат ответа не совпал с шаблонным OK|слово1,слово2,слово3"
+            val parseNote = when {
+                parsed == null ->
+                    "Внимание: формат ответа не совпал с шаблонным OK|слово1,слово2,слово3"
+                parsed.formatWarning != null ->
+                    "Частичный разбор (${parsed.formatWarning}): правка = ${parsed.correctedText ?: "OK"}, слова = ${parsed.suggestions.joinToString(", ")}"
+                else ->
+                    "Разбор успешен: правка = ${parsed.correctedText ?: "OK"}, слова = ${parsed.suggestions.joinToString(", ")}"
             }
             "Успех (${elapsed} мс)\nМодель: $model\nТест: «$testPhrase»\nСырой ответ: $raw\n$parseNote"
         } catch (e: Exception) {
@@ -639,7 +657,7 @@ class AiTunnelEngine(private val context: Context) {
 
         val payload = JSONObject().apply {
             put("model", model)
-            put("temperature", 0.1)
+            put("temperature", 0.0)
             put("max_tokens", maxTokens)
             put("messages", JSONArray().apply {
                 put(JSONObject().put("role", "system").put("content", SYSTEM_PROMPT))
@@ -713,23 +731,41 @@ class AiTunnelEngine(private val context: Context) {
             return null
         }
 
-        val suggestions = parts[1]
-            .split(",")
+        val rawCandidates = parts[1]
+            .split(',', ';')
             .map { it.trim().trim('.', '!', '?', '"', '«', '»', ':', ';') }
-            .filter {
-                it.isNotEmpty() &&
-                    !it.contains(' ') &&
-                    it.lowercase(Locale.ROOT) !in setOf("слово1", "слово2", "слово3", "вариант1", "вариант2", "вариант3")
-            }
+            .filter { it.isNotEmpty() }
+
+        val placeholderWords = setOf(
+            "слово1", "слово2", "слово3",
+            "вариант1", "вариант2", "вариант3"
+        )
+
+        var suggestions = rawCandidates
+            .filter { !it.contains(' ') && it.lowercase(Locale.ROOT) !in placeholderWords }
             .distinctBy { it.lowercase(Locale.ROOT) }
             .take(3)
 
-        if (suggestions.isEmpty()) return null
+        var formatWarning: String? = null
+        if (suggestions.isEmpty() && rawCandidates.isNotEmpty()) {
+            // Модель вернула продолжение фразой (с пробелами и без запятых) —
+            // берем только 1-е слово, чтобы не ломать грамматику, но не теряем правку.
+            val firstWord = rawCandidates.first()
+                .split(Regex("\\s+"))
+                .firstOrNull { it.isNotBlank() }
+                ?.trim('.', '!', '?', '"', '«', '»', ':', ';', ',')
+            if (!firstWord.isNullOrEmpty() && firstWord.lowercase(Locale.ROOT) !in placeholderWords) {
+                suggestions = listOf(firstWord)
+                formatWarning = "получена фраза без запятых вместо 3 вариантов"
+            }
+        }
 
         val isOk = correctionPart.equals("OK", ignoreCase = true) ||
             correctionPart.equals("ОК", ignoreCase = true)
         val corrected = if (isOk || correctionPart.isEmpty()) null else correctionPart
-        return AiResult(corrected, suggestions)
+
+        if (suggestions.isEmpty() && corrected == null) return null
+        return AiResult(corrected, suggestions, formatWarning)
     }
 
     private fun unwrapOuterQuotes(text: String, original: String): String {
